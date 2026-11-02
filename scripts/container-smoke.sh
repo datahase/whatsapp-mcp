@@ -54,6 +54,7 @@ curl -fsS "$BASE/healthz" >/dev/null || fail "healthz"
 pass "started and healthy in $(( $(date +%s) - start ))s"
 
 CID=$(dc ps -q whatsapp-mcp)
+docker run --rm --network none --read-only --tmpfs /tmp:size=64m,mode=1777 --memory=1g --entrypoint /opt/history/bin/python "$IMAGE" -c 'import torch, sentence_transformers, transformers; assert torch.__version__.split("+")[0] == "2.15.0"; assert sentence_transformers.__version__ == "6.2.0"; assert transformers.__version__ == "5.21.0"' && pass "standard image includes local history runtime" || fail "history runtime"
 [ "$(docker inspect -f '{{.Config.User}}' "$CID")" = "10001:10001" ] && pass "runs as UID 10001" || fail "user"
 [ "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$CID")" = "true" ] && pass "read-only root filesystem" || fail "rootfs"
 docker exec "$CID" sh -c 'touch /usr/x' 2>/dev/null && fail "root fs writable" || pass "root fs write rejected"

@@ -1,6 +1,6 @@
 # Chat with your WhatsApp history
 
-Prepare conversations once, then search their meaning, inspect the original messages, or ask questions with cited evidence. Text and already completed voice-note transcripts are embedded locally on the MCP server host. The feature is optional and disabled in the standard image. It is available starting with v0.6.0.
+Prepare conversations once, then search their meaning, inspect the original messages, or ask questions with cited evidence. Text and already completed voice-note transcripts are embedded locally on the MCP server host. The feature is optional and disabled by default. It is available starting with v0.6.0.
 
 ## Connect and choose conversations
 
@@ -14,46 +14,44 @@ This selection controls monitoring and vectorization. It does **not** restrict t
 
 “All available chats” means messages the server has cached. WhatsApp may supply only part of older history. An optional older-history request asks for at most 50 older messages per selected chat. Its per-chat request status is persistent and scoped; acceptance does not mean WhatsApp delivered the messages. Repeating an explicit request can ask for another batch. Cached history is never presented as a complete account backup.
 
-## Install the optional runtime
+## Enable history in Docker
 
-The normal Docker image stays small. The history variant adds Python and CPU PyTorch. Pull the versioned variant from either registry:
+Starting with the next release after v0.7.0, the standard Docker image includes
+Python and CPU PyTorch. Use the standard version tag or `latest` from either
+registry. Separate `-history` and `history` release tags will no longer be
+published. Existing v0.7.0 and earlier tags remain unchanged; those versions
+still require their published `-history` image to use local embeddings.
 
-```sh
-docker pull datahase/whatsapp-mcp:0.6.3-history
-# Alternative registry:
-docker pull ghcr.io/datahase/whatsapp-mcp:0.6.3-history
-```
-
-From a checkout with an existing private `.env`, start it with:
+After pulling a newer standard release, enable history with an existing private
+`.env` and the same deployment project:
 
 ```sh
 docker compose -f compose.yaml -f compose.history.yaml up -d --no-build
 ```
 
-The override selects the history image and enables indexing. For GHCR, set `WHATSAPP_MCP_HISTORY_IMAGE=ghcr.io/datahase/whatsapp-mcp:0.6.3-history` in `.env`. The core tags remain `0.6.3`, `0.6`, and `latest`; history tags are `0.6.3-history`, `0.6-history`, and `history`.
+The override enables indexing and raises resource limits. It uses the standard
+`WHATSAPP_MCP_IMAGE` setting from the base Compose file. For the CLI, set
+`HISTORY_ENABLED=true`, `MEM_LIMIT=4g` and `CPUS=2.0` in your private environment
+file, then pass it to `whatsapp-mcp setup --env-file /path/to/private.env` using
+a standard image from the newer release. No generation key is needed for local
+retrieval. Installing the runtime does not enable monitoring, download model
+weights, trigger transcription or enable external generation.
 
-For the one-command CLI, create a private environment file using placeholders from `.env.example`. Set `HISTORY_ENABLED=true`, `MEM_LIMIT=4g` and `CPUS=2.0`, then use the existing environment-file setup option:
-
-```sh
-whatsapp-mcp setup --image datahase/whatsapp-mcp:0.6.3-history --env-file /path/to/private-history.env
-```
-
-This configures deployment using the existing setup checks. Review its network mode and existing installation selection before proceeding. No answer-generation key is required for local retrieval.
-
-You can also build locally from this checkout; these commands do not publish an image:
+Build the unified image locally without publishing:
 
 ```sh
-./scripts/init-env.sh
-# Keep your existing .env if already configured.
-docker build -t whatsapp-mcp:history-core .
-docker build -f Dockerfile.history -t whatsapp-mcp:history-local .
-WHATSAPP_MCP_HISTORY_IMAGE=whatsapp-mcp:history-local \
+docker build -t whatsapp-mcp:local .
+WHATSAPP_MCP_IMAGE=whatsapp-mcp:local \
   docker compose -f compose.yaml -f compose.history.yaml up -d --no-build
 ```
 
+An internal `core` build target remains available for development. It is not a
+separately published release variant. `Dockerfile.history` remains a compatibility
+wrapper around an already unified image; normal builds use `Dockerfile`.
+
 Use the same Compose project and data volume as your existing installation. Do not create a second installation against the same live WhatsApp session. The override reserves up to 4 GiB RAM and two CPUs. The first index downloads the pinned public model into `/data/models/embeddinggemma-2`; weights and private databases stay in the data volume, outside Git and images. Allow time and disk space for the initial download (about 1.4 GB observed model cache).
 
-After a successful first index, set `HISTORY_OFFLINE=true` in `.env` and recreate the container to require cached weights. Offline mode fails if that exact revision is absent; it never substitutes another model. The optional image uses CPU wheels on Linux. The current local verification covers Linux ARM64, not a Jetson GPU stack or every host architecture. GPU acceleration requires a separately compatible PyTorch installation.
+After a successful first index, set `HISTORY_OFFLINE=true` in `.env` and recreate the container to require cached weights. Offline mode fails if that exact revision is absent; it never substitutes another model. The standard image uses CPU wheels on Linux. The current local verification covers Linux ARM64, not a Jetson GPU stack or every host architecture. GPU acceleration requires a separately compatible PyTorch installation.
 
 For a native server, use Python 3.12 or a compatible supported Python version and the pinned dependencies:
 
@@ -65,7 +63,7 @@ export HISTORY_PYTHON="$PWD/.venv-history/bin/python"
 # Run the existing server command with your usual private configuration.
 ```
 
-Keep that environment and model cache untracked. CPU-only Linux installations should install the pinned torch and torchvision versions from `https://download.pytorch.org/whl/cpu` first, as Dockerfile.history does. No Hugging Face token is required. The worker does not inherit provider keys or implicit Hugging Face credentials.
+Keep that environment and model cache untracked. CPU-only Linux installations should install the pinned torch and torchvision versions from `https://download.pytorch.org/whl/cpu` first, as Dockerfile does. No Hugging Face token is required. The worker does not inherit provider keys or implicit Hugging Face credentials.
 
 Tailscale settings are unchanged. Use a private tailnet connection for administration where possible. A remote cloud MCP connector still needs the public HTTPS/OAuth reachability described in [client setup](CLIENTS.md); enabling history does not expose a new unauthenticated endpoint or require a new hosted service.
 
@@ -80,7 +78,7 @@ All values are optional except enabling the feature and installing its runtime. 
 | `HISTORY_MODEL_REVISION` | `f9972ac22e696a105c482202646979e33e4b5a1e`, immutable model commit |
 | `HISTORY_DIMENSIONS` | `256`; supported 128, 256, 512, 768 |
 | `HISTORY_RUNTIME` | `sentence_transformers`, current implementation |
-| `HISTORY_PYTHON` | `python3`, or the optional image's `/opt/history/bin/python` |
+| `HISTORY_PYTHON` | `python3`, or the standard image's `/opt/history/bin/python` |
 | `HISTORY_DEVICE` | `cpu`; explicit PyTorch device, no automatic provider/model fallback |
 | `HISTORY_MODEL_CACHE` | Private runtime model directory; override uses `/data/models/embeddinggemma-2` |
 | `HISTORY_OFFLINE` | `false`; set true after caching the pinned revision |

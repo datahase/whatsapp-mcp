@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Include the CPU history runtime in the standard Docker release image. Publish
+  only version, minor and latest tags, without separate history variants. History
+  remains opt-in; model weights and private data stay outside the image.
+
 ## 0.7.0
 
 - Add native ChatGPT MCP Events discovery, scoped subscriptions, verified signed

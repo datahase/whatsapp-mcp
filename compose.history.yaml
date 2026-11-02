@@ -1,13 +1,7 @@
 # Optional local history runtime, on the same host and in the same app container.
-# Pull the optional published image or build locally as documented in docs/HISTORY.md.
+# Uses the standard image/build from compose.yaml; this override enables history.
 services:
   whatsapp-mcp:
-    image: ${WHATSAPP_MCP_HISTORY_IMAGE:-datahase/whatsapp-mcp:0.7.0-history}
-    build:
-      context: .
-      dockerfile: Dockerfile.history
-      args:
-        CORE_IMAGE: ${WHATSAPP_MCP_CORE_IMAGE:-datahase/whatsapp-mcp:0.7.0}
     mem_limit: ${HISTORY_MEM_LIMIT:-4g}
     cpus: ${HISTORY_CPUS:-2.0}
     environment:

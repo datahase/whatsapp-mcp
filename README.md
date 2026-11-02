@@ -246,9 +246,11 @@ require a separate external-provider opt-in. An all-actions review walks cached
 history chronologically rather than treating top search results as complete.
 No search automatically transcribes audio or sends messages.
 
-Pull the optional runtime with `docker pull datahase/whatsapp-mcp:0.7.0-history`
-(or `ghcr.io/datahase/whatsapp-mcp:0.7.0-history`). It needs substantially more memory
-than the default Go container. See [setup, privacy and verification](docs/HISTORY.md).
+Starting with the next release after v0.7.0, the standard version and `latest`
+images include the local history runtime. No separate `-history` tag is needed.
+History remains opt-in and loads its model only when used. Existing v0.7.0 and
+older installations still need their published `-history` image for this feature.
+See [setup, privacy and verification](docs/HISTORY.md).
 
 ## Optional AI features
 

@@ -114,10 +114,10 @@ been run against the live deployment:
 
 After that recovery, separately build and approve deployment of this patch.
 A local build can use `make build` or `docker build -t whatsapp-mcp:events-local .`.
-For the optional local embedding runtime, build the core first, then use `Dockerfile.history` with
-`--build-arg CORE_IMAGE=whatsapp-mcp:events-local`. Retain the existing history
-deployment configuration. The ordinary core image is not a
-replacement for an existing history image.
+For releases after v0.7.0, the standard Dockerfile includes the local history
+runtime. Retain the existing history-enabled environment, resource limits and
+data volume when moving from an older `-history` tag to a newer standard tag.
+Existing v0.7.0 and earlier standard tags do not include that runtime.
 
 Update only the chosen image reference, retaining the same private environment,
 volume, network bindings, resource limits and Tailscale/OAuth origin. With approval,

@@ -1,4 +1,4 @@
-# Optional local worker. Kept out of the default Go image.
+# Local worker dependencies included in the standard image. History remains opt-in.
 sentence-transformers==6.2.0
 transformers==5.21.0
 torch==2.15.0

@@ -83,7 +83,7 @@ RUN set -eux; \
     make -j"$(nproc)"; make install; \
     install -D -m 0644 COPYING.LGPLv2.1 /opt/ffmpeg/share/licenses/COPYING.LGPLv2.1
 
-FROM ${RUNTIME_IMAGE}
+FROM ${RUNTIME_IMAGE} AS core
 ARG VERSION=dev
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="whatsapp-mcp" \
@@ -115,3 +115,20 @@ STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD ["/usr/local/bin/whatsapp-mcp", "healthcheck"]
 ENTRYPOINT ["/usr/local/bin/whatsapp-mcp"]
 CMD ["serve"]
+
+# Standard release image includes the local CPU embedding runtime.
+# History stays opt-in; model weights remain in the private data volume.
+FROM core AS runtime
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv \
+    && rm -rf /var/lib/apt/lists/* \
+    && python3 -m venv /opt/history
+COPY scripts/history/requirements.txt /tmp/history-requirements.txt
+# Use CPU wheels explicitly. Never pull CUDA packages or a substitute model.
+RUN /opt/history/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
+    torch==2.15.0 torchvision==0.29.1 \
+    && /opt/history/bin/pip install --no-cache-dir -r /tmp/history-requirements.txt \
+    && /opt/history/bin/python -c 'import sentence_transformers, transformers, torch, PIL, torchvision; assert sentence_transformers.__version__ == "6.2.0"; assert transformers.__version__ == "5.21.0"; assert torch.__version__.split("+")[0] == "2.15.0"; assert PIL.__version__ == "12.3.0"; assert torchvision.__version__.split("+")[0] == "0.29.1"' \
+    && rm /tmp/history-requirements.txt
+ENV HISTORY_PYTHON=/opt/history/bin/python
+USER 10001:10001
