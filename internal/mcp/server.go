@@ -3,16 +3,20 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
+	"github.com/mattn/go-sqlite3"
 
 	"github.com/datahase/whatsapp-mcp/internal/accounts"
 	"github.com/datahase/whatsapp-mcp/internal/ai"
 	"github.com/datahase/whatsapp-mcp/internal/history"
+	"github.com/datahase/whatsapp-mcp/internal/mcpevents"
 )
 
 // Version is reported as serverInfo.version.
@@ -24,6 +28,7 @@ type Server struct {
 	gem       *ai.Service // nil when analysis is disabled
 	mcp       *server.MCPServer
 	maxInline int64
+	events    *mcpevents.Service
 	history   *history.Service
 }
 
@@ -40,7 +45,7 @@ func (s *Server) WithHistory(h *history.Service) *Server {
 // NewServer registers the tool allowlist. gem may be nil.
 func NewServer(mgr *accounts.Manager, gem *ai.Service, maxInline int64) *Server {
 	s := &Server{mgr: mgr, gem: gem, maxInline: maxInline,
-		mcp: server.NewMCPServer("whatsapp-mcp", Version, server.WithToolCapabilities(false),
+		mcp: server.NewMCPServer("whatsapp-mcp", Version, server.WithToolCapabilities(false), server.WithToolHandlerMiddleware(traceTools),
 			server.WithInstructions(instructions))}
 	s.registerTools()
 	return s
@@ -56,7 +61,11 @@ func (s *Server) MCP() *server.MCPServer { return s.mcp }
 
 // Handler returns the stateless Streamable HTTP handler for /mcp.
 func (s *Server) Handler() http.Handler {
-	return server.NewStreamableHTTPServer(s.mcp, server.WithStateLess(true))
+	var h http.Handler = server.NewStreamableHTTPServer(s.mcp, server.WithStateLess(true))
+	if s.events != nil {
+		h = s.eventHandler(h)
+	}
+	return h
 }
 
 func (s *Server) account(id string) (*accounts.Account, *mcp.CallToolResult) {
@@ -76,6 +85,26 @@ func jsonResult(v any) (*mcp.CallToolResult, error) {
 }
 
 func errResult(err error) (*mcp.CallToolResult, error) {
+	code, message := "", ""
+	var se sqlite3.Error
+	if errors.As(err, &se) {
+		switch se.Code {
+		case sqlite3.ErrBusy, sqlite3.ErrLocked:
+			code, message = "cache_busy", "The local cache is busy. A cached read can be retried shortly. For sends, check get_send_status using the original idempotency key first."
+		case sqlite3.ErrFull:
+			code, message = "storage_full", "Local storage is full. Contact the service owner; do not repeat uncertain sends."
+		default:
+			code, message = "cache_database_error", "The local cache could not be read or updated. Use X-Request-Id for diagnosis."
+		}
+	}
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		code, message = "request_cancelled", "The request timed out or was cancelled. Cached reads may be retried. Check the original send operation before any send retry."
+	}
+	if code != "" {
+		r, _ := jsonResult(map[string]string{"error": code, "message": message})
+		r.IsError = true
+		return r, nil
+	}
 	return mcp.NewToolResultError(err.Error()), nil
 }
 

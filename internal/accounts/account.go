@@ -63,6 +63,7 @@ type Manager struct {
 	newClient func(ctx context.Context, cfg client.Config) (wa, error)
 	wg        sync.WaitGroup
 	stopJan   chan struct{}
+	eventWake func()
 }
 
 // wa is the client surface the account lifecycle uses. *client.Client
@@ -133,6 +134,10 @@ type Status struct {
 	LastEventAt       *time.Time `json:"last_event_at,omitempty"`
 	LastHistorySyncAt *time.Time `json:"last_history_sync_at,omitempty"`
 	MessageCacheFull  bool       `json:"message_cache_full,omitempty"`
+	CacheReadable     bool       `json:"cache_readable"`
+	WhatsAppConnected bool       `json:"whatsapp_connected"`
+	CacheCoverage     string     `json:"cache_coverage"`
+	CacheFreshness    string     `json:"cache_freshness"`
 	CacheFullSince    string     `json:"message_cache_full_since,omitempty"`
 }
 
@@ -288,6 +293,7 @@ func (a *Account) open() error {
 	}
 	a.mu.Lock()
 	a.store, a.lock = st, lock
+	st.SetEventWake(a.m.eventWake)
 	a.mu.Unlock()
 	return nil
 }
@@ -408,6 +414,9 @@ func (a *Account) phone() string {
 
 // onEvent tracks lifecycle events from the account's single handler.
 func (a *Account) onEvent(evt any) {
+	if st, e := a.Store(); e == nil {
+		defer st.NotifyEvents()
+	}
 	a.mu.Lock()
 	a.lastEvent = time.Now().UTC()
 	a.mu.Unlock()
@@ -516,7 +525,6 @@ func (a *Account) liveClient() (live, error) {
 // Status returns a credential-free status snapshot.
 func (a *Account) Status() Status {
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	s := Status{
 		AccountID: a.ID, Label: a.Label, State: a.state, Error: a.stateErr, Since: a.stateSince,
 		ExpectedPhone: a.ExpectedPhone, SendsEnabled: a.state == StateConnected,
@@ -533,9 +541,23 @@ func (a *Account) Status() Status {
 		t := a.lastHistory
 		s.LastHistorySyncAt = &t
 	}
-	if a.store != nil && a.store.CacheFull() {
+	st := a.store
+	s.CacheReadable = st != nil
+	s.WhatsAppConnected = a.cl != nil && a.cl.IsConnected()
+	s.SendsEnabled = s.SendsEnabled && s.WhatsAppConnected
+	s.CacheCoverage = "partial"
+	s.CacheFreshness = "unknown_or_stale"
+	if s.WhatsAppConnected {
+		s.CacheFreshness = "live_connection_coverage_unverified"
+	}
+	a.mu.Unlock()
+	// Never hold the lifecycle lock while waiting on SQLite.
+	if st != nil && st.CacheFull() {
 		s.MessageCacheFull = true
-		s.CacheFullSince = a.store.MetaGet("cache_full_since")
+		s.CacheFreshness = "not_updating_cache_budget_exhausted"
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		_ = st.DB().QueryRowContext(ctx, "SELECT value FROM account_meta WHERE key=?", "cache_full_since").Scan(&s.CacheFullSince)
+		cancel()
 	}
 	return s
 }
@@ -815,4 +837,16 @@ func (m *Manager) SortedIDs() []string {
 	ids := append([]string(nil), m.order...)
 	sort.Strings(ids)
 	return ids
+}
+
+// SetEventWake attaches the durable-journal dispatcher, including future accounts.
+func (m *Manager) SetEventWake(f func()) {
+	m.lifecycle.Lock()
+	defer m.lifecycle.Unlock()
+	m.eventWake = f
+	for _, a := range m.All() {
+		if st, e := a.Store(); e == nil {
+			st.SetEventWake(f)
+		}
+	}
 }

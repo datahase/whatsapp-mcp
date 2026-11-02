@@ -298,3 +298,24 @@ func TestExpiryAndRefreshClientBinding(t *testing.T) {
 		t.Fatal("expired grant accepted")
 	}
 }
+
+func TestEventPrincipalSurvivesRefreshAndStopsAtRevocation(t *testing.T) {
+	s, _ := openTest(t)
+	id := register(t, s)
+	access, rt := tokens(t, exchange(s, id, code(t, s, id), nil))
+	ctx := context.Background()
+	owner := s.Principal(ctx, access)
+	if !strings.HasPrefix(owner, "oauth:") || !s.PrincipalActive(ctx, owner) {
+		t.Fatal("missing durable principal")
+	}
+	next, _ := tokens(t, refresh(s, id, rt))
+	if s.Principal(ctx, next) != owner {
+		t.Fatal("refresh changed subscription ownership")
+	}
+	if e := s.Revoke(ctx, strings.TrimPrefix(owner, "oauth:")); e != nil {
+		t.Fatal(e)
+	}
+	if s.PrincipalActive(ctx, owner) || s.Principal(ctx, next) != "" {
+		t.Fatal("revoked principal accepted")
+	}
+}

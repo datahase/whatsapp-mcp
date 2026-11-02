@@ -133,6 +133,11 @@ func TestHistoryHTTPAndMCPBoundaries(t *testing.T) {
 	a, _ := mgr.Get("alpha")
 	st, _ := a.Store()
 	now := time.Now().Unix()
+	// Earlier test requests can leave a resumable queued job when Close runs.
+	// Isolate the ordering fixtures from that background work and second-level ties.
+	if _, err := st.DB().Exec("UPDATE history_jobs SET status='cancelled',updated=? WHERE kind='index'", now-300); err != nil {
+		t.Fatal(err)
+	}
 	raw := `{"scope":{"account_id":"alpha","chat_ids":["chosen@g.us"]}}`
 	for _, row := range []struct {
 		id, status       string

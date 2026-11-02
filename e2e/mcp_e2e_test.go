@@ -30,8 +30,8 @@ func TestE2E_LegacyInitializeAndList(t *testing.T) {
 	}
 	env, _ := h.rpc("tools/list", map[string]any{}, nil)
 	tools := env["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 16 {
-		t.Fatalf("expected 16 tools, got %d", len(tools))
+	if len(tools) != 18 {
+		t.Fatalf("expected 18 tools, got %d", len(tools))
 	}
 }
 

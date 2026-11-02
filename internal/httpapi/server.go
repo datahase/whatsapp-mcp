@@ -24,8 +24,10 @@ import (
 	"github.com/datahase/whatsapp-mcp/internal/accounts"
 	"github.com/datahase/whatsapp-mcp/internal/ai"
 	"github.com/datahase/whatsapp-mcp/internal/authflow"
+	"github.com/datahase/whatsapp-mcp/internal/diagnostics"
 	"github.com/datahase/whatsapp-mcp/internal/history"
 	wamcp "github.com/datahase/whatsapp-mcp/internal/mcp"
+	"github.com/datahase/whatsapp-mcp/internal/mcpevents"
 )
 
 // Config wires the HTTP surface.
@@ -81,6 +83,10 @@ func New(cfg Config) *Server {
 
 // ServeHTTP applies the Host and Origin checks before any routing.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	diagnostics.HTTP(http.HandlerFunc(s.serveHTTP)).ServeHTTP(w, r)
+}
+
+func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	r.Header.Del(wamcp.OriginHeader) // only this server sets it
 	if r.URL.Path == "/healthz" {
 		s.mux.ServeHTTP(w, r)
@@ -140,12 +146,23 @@ func equalSecret(got, want string) bool {
 
 func (s *Server) bearer(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authCtx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
 		got, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		valid := ok && !s.cfg.OAuthOnly && equalSecret(got, s.cfg.Token)
-		if !valid && ok && s.cfg.OAuth != nil {
-			valid = s.cfg.OAuth.Validate(r.Context(), got)
+		owner := ""
+		if ok && !s.cfg.OAuthOnly && equalSecret(got, s.cfg.Token) {
+			owner = StaticPrincipal(s.cfg.Token)
 		}
+		if owner == "" && ok && s.cfg.OAuth != nil {
+			owner = s.cfg.OAuth.Principal(authCtx, got)
+		}
+		valid := owner != ""
 		if !valid {
+			if authCtx.Err() != nil {
+				w.Header().Set("Retry-After", "3")
+				http.Error(w, "Authentication store is temporarily unavailable; retry this connection shortly", http.StatusServiceUnavailable)
+				return
+			}
 			challenge := `Bearer realm="whatsapp-mcp"`
 			if s.cfg.OAuth != nil {
 				challenge = s.cfg.OAuth.Challenge()
@@ -155,9 +172,14 @@ func (s *Server) bearer(next http.Handler) http.Handler {
 			return
 		}
 		guard := func() bool {
-			return !s.cfg.OAuthOnly && equalSecret(got, s.cfg.Token) || s.cfg.OAuth != nil && s.cfg.OAuth.Validate(context.Background(), got)
+			if !s.cfg.OAuthOnly && equalSecret(got, s.cfg.Token) {
+				return true
+			}
+			checkCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			return s.cfg.OAuth != nil && s.cfg.OAuth.Validate(checkCtx, got)
 		}
-		next.ServeHTTP(w, r.WithContext(history.WithGuard(r.Context(), guard)))
+		next.ServeHTTP(w, r.WithContext(mcpevents.WithPrincipal(history.WithGuard(r.Context(), guard), owner)))
 	})
 }
 
@@ -252,7 +274,7 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
-	out := map[string]any{"version": s.cfg.Version, "accounts": s.cfg.Manager.Statuses(), "analysis_enabled": s.cfg.AI != nil}
+	out := map[string]any{"connector_available": true, "version": s.cfg.Version, "accounts": s.cfg.Manager.Statuses(), "analysis_enabled": s.cfg.AI != nil}
 	if s.cfg.AI != nil {
 		out["analysis_usage_today"] = s.cfg.AI.UsageToday()
 		out["pending_provider_cleanups"] = s.cfg.AI.PendingCleanups()
@@ -346,4 +368,13 @@ func randHex(n int) string {
 		panic(fmt.Sprintf("crypto/rand: %v", err))
 	}
 	return fmt.Sprintf("%x", b)
+}
+
+// StaticPrincipal changes when the configured bearer token changes; no token is persisted.
+func StaticPrincipal(token string) string {
+	if token == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(token))
+	return fmt.Sprintf("bearer:%x", sum)
 }

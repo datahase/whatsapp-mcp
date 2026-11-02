@@ -126,6 +126,9 @@ the setup instructions for your server's authentication mode.
 | Claude Desktop | [Public connector or private local bridge](docs/CLAUDE_DESKTOP.md) |
 | ChatGPT custom MCP plugin | [Public HTTPS and OAuth registration](docs/OAUTH.md#chatgpt-and-claude-remote-connectors) |
 
+For event-triggered reviews of new messages without scheduled polling, see
+[ChatGPT Events setup](docs/MCP_EVENTS.md).
+
 A private Tailscale Serve address is reachable by devices in your tailnet.
 Cloud-backed remote connectors need a public route, such as Tailscale Funnel,
 or a provider-supported private tunnel. OAuth authorizes access; it does not
@@ -151,24 +154,24 @@ docker pull datahase/whatsapp-mcp:latest
 For a fixed release, or to pull from GHCR instead:
 
 ```sh
-docker pull datahase/whatsapp-mcp:0.6.3
-docker pull ghcr.io/datahase/whatsapp-mcp:0.6.3
+docker pull datahase/whatsapp-mcp:0.7.0
+docker pull ghcr.io/datahase/whatsapp-mcp:0.7.0
 ```
 
-Both registries publish `0.6.3`, `0.6`, and `latest`, with `linux/amd64` and
+Both registries publish `0.7.0`, `0.7`, and `latest`, with `linux/amd64` and
 `linux/arm64` variants. Docker selects the variant for your host. To pin the
 image or use GHCR, set one of these in `.env`:
 
 ```sh
-WHATSAPP_MCP_IMAGE=datahase/whatsapp-mcp:0.6.3
-# Or: WHATSAPP_MCP_IMAGE=ghcr.io/datahase/whatsapp-mcp:0.6.3
+WHATSAPP_MCP_IMAGE=datahase/whatsapp-mcp:0.7.0
+# Or: WHATSAPP_MCP_IMAGE=ghcr.io/datahase/whatsapp-mcp:0.7.0
 ```
 
 Pulling an image downloads it. `whatsapp-mcp setup` provides configuration and persistent storage.
 To deploy a specific image from any folder:
 
 ```sh
-whatsapp-mcp setup --image datahase/whatsapp-mcp:0.6.3 --yes
+whatsapp-mcp setup --image datahase/whatsapp-mcp:0.7.0 --yes
 ```
 
 To build from source instead, clone this repository, run
@@ -243,8 +246,8 @@ require a separate external-provider opt-in. An all-actions review walks cached
 history chronologically rather than treating top search results as complete.
 No search automatically transcribes audio or sends messages.
 
-Pull the optional runtime with `docker pull datahase/whatsapp-mcp:0.6.3-history`
-(or `ghcr.io/datahase/whatsapp-mcp:0.6.3-history`). It needs substantially more memory
+Pull the optional runtime with `docker pull datahase/whatsapp-mcp:0.7.0-history`
+(or `ghcr.io/datahase/whatsapp-mcp:0.7.0-history`). It needs substantially more memory
 than the default Go container. See [setup, privacy and verification](docs/HISTORY.md).
 
 ## Optional AI features
@@ -262,7 +265,7 @@ Follow the [backup and update guide](docs/OPERATIONS.md) before upgrading.
 From any folder, choose the new release image:
 
 ```sh
-whatsapp-mcp setup --image datahase/whatsapp-mcp:0.6.3 --yes
+whatsapp-mcp setup --image datahase/whatsapp-mcp:0.7.0 --yes
 ```
 
 Setup backs up the existing `.env`, validates configuration, and waits for
@@ -276,6 +279,10 @@ account sessions, cached messages, and media in its persistent data volume.
 `docker compose down -v` deletes that volume; do not use it to restart or update.
 
 ## Troubleshooting
+
+For intermittent connector errors, timeouts or `502` responses, follow the
+[connector diagnostics and recovery guide](docs/CONNECTOR_DIAGNOSTICS.md).
+
 
 | Problem | Next step |
 | --- | --- |

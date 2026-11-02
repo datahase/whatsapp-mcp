@@ -147,7 +147,14 @@ func (s *Server) getAccountStatus() {
 		if e != nil {
 			return e, nil
 		}
-		out := map[string]any{"account": acct.Status(), "analysis_enabled": s.gem != nil}
+		out := map[string]any{"connector_available": true, "account": acct.Status(), "analysis_enabled": s.gem != nil}
+		if st, e := acct.Store(); e == nil {
+			healthCtx, cancel := context.WithTimeout(ctx, time.Second)
+			ping := st.DB().PingContext(healthCtx)
+			cancel()
+			stats := st.DB().Stats()
+			out["cache_database"] = map[string]any{"reachable": ping == nil, "open_connections": stats.OpenConnections, "connections_in_use": stats.InUse, "wait_count": stats.WaitCount, "wait_duration_ms": stats.WaitDuration.Milliseconds()}
+		}
 		if s.gem != nil {
 			out["analysis_usage_today"] = s.gem.UsageToday()
 		}

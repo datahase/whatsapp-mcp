@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0
+
+- Add native ChatGPT MCP Events discovery, scoped subscriptions, verified signed
+  callbacks and a persistent outbox. Incoming messages and completed cached
+  transcripts can trigger reviews without scheduled polling or automatic sends.
+- Add delivery/review checkpoints, cursor recovery and explicit expiry/pause
+  behavior. Preserve existing provider budgets and send idempotency.
+- Add redacted request diagnostics, bounded cached-read/authentication deadlines
+  and clearer cache, WhatsApp socket and send health. Document detached Docker
+  networking recovery separately from unproven historical internal-error causes.
+
+
 All notable changes are recorded here. Versions follow semantic versioning;
 before 1.0, minor versions may contain breaking changes.
 

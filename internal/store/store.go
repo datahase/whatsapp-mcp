@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -93,6 +94,8 @@ type Store struct {
 	whatsmeowDB *sql.DB
 	dir         string
 	cacheFull   atomic.Bool
+	eventMu     sync.RWMutex
+	eventWake   func()
 }
 
 // Open creates (if necessary) the store directory and opens both databases.
@@ -124,6 +127,10 @@ func Open(dir string) (*Store, error) {
 	if err := InstallHistoryTriggers(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("history schema: %w", err)
+	}
+	if err := installEvents(db); err != nil {
+		db.Close()
+		return nil, err
 	}
 	// Tighten messages.db after schema has been applied (the file exists
 	// by then). IsNotExist-tolerate in case a future sqlite driver version
@@ -178,6 +185,7 @@ func (s *Store) StoreChat(jid, name string, lastMessageTime time.Time) error {
 // no media type are dropped to avoid polluting the cache with signal-only
 // events (typing, receipts, key exchange, etc.).
 func (s *Store) StoreMessage(ctx context.Context, m Message, mediaKey, fileSHA256, fileEncSHA256 []byte, fileLength uint64) error {
+	defer s.NotifyEvents()
 	if m.Content == "" && m.MediaType == "" {
 		return nil
 	}
@@ -186,9 +194,9 @@ func (s *Store) StoreMessage(ctx context.Context, m Message, mediaKey, fileSHA25
 	}
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO messages
-		(id, chat_jid, sender, content, timestamp, is_from_me, media_type, filename, url, direct_path, media_key, file_sha256, file_enc_sha256, file_length, reply_id, reply_chat_jid)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(id,chat_jid) DO UPDATE SET sender=excluded.sender, content=excluded.content, timestamp=excluded.timestamp,
+		(id, chat_jid, sender, content, timestamp, is_from_me, media_type, filename, url, direct_path, media_key, file_sha256, file_enc_sha256, file_length, reply_id, reply_chat_jid, ingest_kind)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id,chat_jid) DO UPDATE SET ingest_kind=excluded.ingest_kind, sender=excluded.sender, content=excluded.content, timestamp=excluded.timestamp,
 		is_from_me=excluded.is_from_me, media_type=excluded.media_type, filename=excluded.filename, url=excluded.url,
 		direct_path=excluded.direct_path, media_key=excluded.media_key, file_sha256=excluded.file_sha256,
 		file_enc_sha256=excluded.file_enc_sha256, file_length=excluded.file_length,reply_id=excluded.reply_id,reply_chat_jid=excluded.reply_chat_jid
@@ -196,7 +204,7 @@ func (s *Store) StoreMessage(ctx context.Context, m Message, mediaKey, fileSHA25
 		messages.timestamp IS NOT excluded.timestamp OR messages.media_type IS NOT excluded.media_type OR messages.reply_id IS NOT excluded.reply_id OR
 		messages.url IS NOT excluded.url OR messages.direct_path IS NOT excluded.direct_path OR messages.file_sha256 IS NOT excluded.file_sha256 OR messages.is_from_me IS NOT excluded.is_from_me OR messages.filename IS NOT excluded.filename OR messages.reply_chat_jid IS NOT excluded.reply_chat_jid OR messages.file_length IS NOT excluded.file_length OR messages.file_enc_sha256 IS NOT excluded.file_enc_sha256 OR messages.media_key IS NOT excluded.media_key)`,
 		m.ID, m.ChatJID, m.Sender, m.Content, m.Timestamp, m.IsFromMe,
-		m.MediaType, m.Filename, m.URL, m.DirectPath, mediaKey, fileSHA256, fileEncSHA256, fileLength, m.ReplyID, m.ReplyChatJID,
+		m.MediaType, m.Filename, m.URL, m.DirectPath, mediaKey, fileSHA256, fileEncSHA256, fileLength, m.ReplyID, m.ReplyChatJID, ingestKind(ctx),
 	)
 	return err
 }

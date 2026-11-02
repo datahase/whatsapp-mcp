@@ -244,7 +244,7 @@ func (c *Client) handleMessage(msg *events.Message) {
 		return
 	}
 
-	err := c.store.StoreMessage(context.Background(), nm.msg, nm.mediaKey, nm.fileSHA256, nm.fileEncSHA256, nm.fileLength)
+	err := c.store.StoreMessage(store.LiveIngest(context.Background()), nm.msg, nm.mediaKey, nm.fileSHA256, nm.fileEncSHA256, nm.fileLength)
 
 	if err == nil && len(pollOptions) > 0 {
 		if perr := c.store.StorePollMetadata(context.Background(), msg.Info.ID, nm.chatJID, pollOptions); perr != nil {

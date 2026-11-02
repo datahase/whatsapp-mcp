@@ -67,7 +67,9 @@ code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/admin"); [ "$code" = 303 ] 
 
 rpc() { curl -fsS -H "$AUTH" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d "$1" "$BASE/mcp" | sed -n 's/^data: //p;/^{/p' | head -1; }
 n=$(rpc '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python3 -c 'import json,sys;print(len(json.load(sys.stdin)["result"]["tools"]))')
-[ "$n" = 16 ] && pass "tools/list returns 16 tools" || fail "tools $n"
+[ "$n" = 18 ] && pass "tools/list returns 18 tools" || fail "tools $n"
+rpc '{"jsonrpc":"2.0","id":20,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}' | python3 -c 'import json,sys;assert "events" in json.load(sys.stdin)["result"]["capabilities"]' && pass "events capability advertised" || fail "events capability"
+rpc '{"jsonrpc":"2.0","id":21,"method":"events/list","params":{}}' | python3 -c 'import json,sys;assert len(json.load(sys.stdin)["result"]["events"])==4' && pass "event discovery" || fail "events/list"
 accts=$(rpc '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_accounts","arguments":{}}}')
 echo "$accts" | grep -q unpaired && pass "accounts report unpaired (no pairing needed to run)" || fail "accounts $accts"
 

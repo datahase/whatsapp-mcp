@@ -461,3 +461,26 @@ func (s *Server) RevokeToken(w http.ResponseWriter, r *http.Request) {
 func (s *Server) Challenge() string {
 	return fmt.Sprintf(`Bearer resource_metadata="%s/.well-known/oauth-protected-resource/mcp", scope="%s"`, s.Issuer, Scope)
 }
+
+// Principal identifies the durable OAuth grant, surviving access-token refresh.
+// This personal server's grants authorize all configured accounts, as do tools.
+func (s *Server) Principal(ctx context.Context, raw string) string {
+	info, err := s.manager.LoadAccessToken(ctx, raw)
+	if err != nil || info == nil {
+		return ""
+	}
+	ext, ok := info.(oauth2.ExtendableTokenInfo)
+	if !ok || info.GetScope() != Scope || ext.GetExtension().Get("resource") != s.Resource {
+		return ""
+	}
+	return "oauth:" + info.GetUserID()
+}
+func (s *Server) PrincipalActive(ctx context.Context, principal string) bool {
+	id, ok := strings.CutPrefix(principal, "oauth:")
+	if !ok {
+		return false
+	}
+	var n int
+	err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM grants WHERE id=? AND revoked=0 AND expires>? AND resource=?", id, time.Now().Unix(), s.Resource).Scan(&n)
+	return err == nil && n == 1
+}

@@ -375,6 +375,7 @@ func (s *Store) InsertJob(j *Job) error {
 
 // UpdateJob records status, result, error and the dispatched flag.
 func (s *Store) UpdateJob(id, status, resultJSON, errMsg string, dispatched bool) error {
+	defer s.NotifyEvents()
 	_, err := s.db.Exec("UPDATE analysis_jobs SET status = ?, result_json = COALESCE(?, result_json), error = ?, dispatched = MAX(dispatched, ?), updated_at = ? WHERE id = ?",
 		status, nullIfEmpty(resultJSON), nullIfEmpty(errMsg), dispatched, time.Now().UTC(), id)
 	return err
@@ -447,7 +448,8 @@ const senderMatch = " AND ((? AND is_from_me = 1) OR (NOT ? AND is_from_me = 0 A
 // RevokeMessage clears the content and media keys of a revoked message. It
 // reports whether a row by that sender was changed.
 func (s *Store) RevokeMessage(chatJID, messageID, sender string, fromMe bool) (bool, error) {
-	r, err := s.db.Exec(`UPDATE messages SET deleted=1,content = '[message deleted by sender]', media_type = NULL, filename = NULL, url = NULL,
+	defer s.NotifyEvents()
+	r, err := s.db.Exec(`UPDATE messages SET ingest_kind='revoke',deleted=1,content = '[message deleted by sender]', media_type = NULL, filename = NULL, url = NULL,
 		direct_path = NULL, media_key = NULL, file_sha256 = NULL, file_enc_sha256 = NULL, file_length = NULL
 		WHERE chat_jid = ? AND id = ?`+senderMatch, chatJID, messageID, fromMe, fromMe, sender)
 	return affected(r, err)
@@ -455,7 +457,8 @@ func (s *Store) RevokeMessage(chatJID, messageID, sender string, fromMe bool) (b
 
 // EditMessage replaces the text of an edited message by the same sender.
 func (s *Store) EditMessage(chatJID, messageID, content, sender string, fromMe bool) (bool, error) {
-	r, err := s.db.Exec("UPDATE messages SET content = ? WHERE deleted=0 AND chat_jid = ? AND id = ?"+senderMatch, content, chatJID, messageID, fromMe, fromMe, sender)
+	defer s.NotifyEvents()
+	r, err := s.db.Exec("UPDATE messages SET ingest_kind='edit',content = ? WHERE deleted=0 AND chat_jid = ? AND id = ?"+senderMatch, content, chatJID, messageID, fromMe, fromMe, sender)
 	return affected(r, err)
 }
 

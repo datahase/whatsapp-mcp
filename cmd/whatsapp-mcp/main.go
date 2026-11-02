@@ -24,6 +24,7 @@ import (
 	"github.com/datahase/whatsapp-mcp/internal/history"
 	"github.com/datahase/whatsapp-mcp/internal/httpapi"
 	mcpsrv "github.com/datahase/whatsapp-mcp/internal/mcp"
+	"github.com/datahase/whatsapp-mcp/internal/mcpevents"
 	"github.com/datahase/whatsapp-mcp/internal/security"
 	"github.com/datahase/whatsapp-mcp/internal/store"
 )
@@ -190,6 +191,18 @@ func runServe(args []string) int {
 	hist := history.New(cfg.History, mgr, gem, filepath.Join(cfg.DataDir, "service", "history-runtime"))
 	defer hist.Close()
 	m := mcpsrv.NewServer(mgr, gem, cfg.Limits.MaxInlineBytes).WithHistory(hist)
+	ev, err := mcpevents.Open(filepath.Join(cfg.DataDir, "service"), mgr, func(ctx context.Context, owner string) bool {
+		if !cfg.OAuthOnly && owner == httpapi.StaticPrincipal(cfg.Auth.Token) && owner != "" {
+			return true
+		}
+		return oauth != nil && oauth.PrincipalActive(ctx, owner)
+	})
+	if err != nil {
+		log.Errorf("events storage unavailable")
+		return 1
+	}
+	defer ev.Close()
+	m.WithEvents(ev)
 	h := httpapi.New(httpapi.Config{OAuth: oauth, OAuthOnly: cfg.OAuthOnly, Token: cfg.Auth.Token, AdminPassword: cfg.Auth.AdminPassword, AllowedHosts: cfg.AllowedHosts,
 		MaxUpload: cfg.Limits.MaxMediaBytes, Manager: mgr, MCP: m.Handler(), AI: gem, History: hist, Version: Version, Log: log, DataDir: cfg.DataDir})
 	srv := &http.Server{Addr: cfg.Listen, Handler: h, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 10 * time.Minute,
