@@ -1,0 +1,15 @@
+[Unit]
+Description=Verify WhatsApp MCP networking after Docker startup
+Requires=docker.service
+Wants=network-online.target
+After=docker.service network-online.target tailscaled.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/whatsapp-mcp/network-guard.env
+ExecStart=/usr/bin/python3 /usr/local/libexec/whatsapp-mcp-network-guard --directory ${DEPLOY_DIR} --container ${CONTAINER} --service whatsapp-mcp
+TimeoutStartSec=210
+UMask=0077
+
+[Install]
+WantedBy=docker.service multi-user.target

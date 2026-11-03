@@ -271,3 +271,42 @@ containers also work with an explicit name. It never chooses the first match.
 Source builds and the manual backup examples use Compose from the configuration
 directory. The normal management commands above need no folder change. An uninstall removes only the installed script; it does not stop the
 container or remove data.
+
+## Recover networking after a Docker/host restart
+
+A running container can pass its internal healthcheck while losing its bridge
+attachment and published port. The reverse proxy then returns 502. Inspect both
+`NetworkSettings.Networks` and `NetworkSettings.Ports`; a WhatsApp re-pair does
+not repair this deployment failure.
+
+Linux hosts can install `scripts/repair-container-network.py` as
+`/usr/local/libexec/whatsapp-mcp-network-guard` and the supplied
+`scripts/whatsapp-mcp-network-guard.service` in `/etc/systemd/system/`.
+Create root-owned `/etc/whatsapp-mcp/network-guard.env` with mode 0600:
+
+```ini
+DEPLOY_DIR=/path/to/existing/compose-deployment
+CONTAINER=your-existing-compose-container-name
+```
+
+Use an absolute deployment directory. Run `systemd-analyze verify` on the unit,
+then `systemctl daemon-reload` and
+`systemctl enable --now whatsapp-mcp-network-guard.service` with the appropriate
+host privileges. Review `journalctl -u whatsapp-mcp-network-guard.service`.
+Disable it with `systemctl disable whatsapp-mcp-network-guard.service`.
+
+The oneshot runs after Docker/network startup, including when Docker starts
+again. It installs no polling timer. Healthy and intentionally stopped containers
+are unchanged. For a running container missing networking, it validates the
+Compose service/directory, refuses unapplied environment or mount changes, saves
+a private inspection snapshot, and recreates only that service using its current
+image, without pulls, builds, volume deletion or changes to other services.
+Image, runtime environment, mounts and resource limits are checked afterwards.
+Failures require inspecting the private snapshot/log and host Docker state;
+they are not hidden by an automatic broad restart. Protect these snapshots like
+credentials. Initial manual recovery should still use a consistent data backup.
+
+Synthetic tests cover recovery flags and preservation checks, stopped/healthy
+no-ops, mismatched deployments and unapplied credentials. A live healthy no-op
+can be checked safely. Full reboot recovery requires a separate maintenance test;
+do not reboot a shared Docker host merely to validate this guard.
