@@ -7,6 +7,7 @@ usage() {
 Usage: whatsapp-mcp [--container NAME] COMMAND
 
   setup [ARGS]  Deploy Docker and configure access (see setup --help)
+  network-guard Install Linux boot-time network recovery (requires sudo)
   login         Generate a one-time admin sign-in code
   status        Show container state and health
   logs [ARGS]   Show the last 50 log lines (add --follow to stream)
@@ -32,8 +33,9 @@ Usage: whatsapp-mcp setup [OPTIONS]
   --https-port 443|8443|10000          Tailscale HTTPS port (default: 443)
   --dir PATH                          Configuration directory
   --project NAME                      Compose project (default: whatsapp-mcp)
-  --image REFERENCE                   Image to deploy (default: release 0.7.0)
+  --image REFERENCE                   Image to deploy (default: release 0.7.1)
   --env-file PATH                     Import advanced settings on first setup
+  --network-guard                     Install Linux boot-time network recovery
   --no-pull                           Use an image already present locally
   --yes                               Use defaults without prompting
 
@@ -67,11 +69,12 @@ setup_ts() {
 setup_deployment() (
     umask 077
     setup_mode= setup_url= setup_port= setup_dir= setup_image= setup_import=
-    setup_tls=443 setup_project=whatsapp-mcp setup_yes=false setup_pull=true
+    setup_tls=443 setup_project=whatsapp-mcp setup_yes=false setup_pull=true setup_guard=false
     while [ "$#" -gt 0 ]; do
         case "$1" in
             -h|--help) setup_help; exit 0 ;;
             --yes|--non-interactive) setup_yes=true; shift ;;
+            --network-guard) setup_guard=true; shift ;;
             --no-pull) setup_pull=false; shift ;;
             --mode|--url|--port|--https-port|--dir|--image|--env-file|--project)
                 [ "$#" -ge 2 ] || fail "Missing value for $1"
@@ -164,7 +167,7 @@ setup_deployment() (
         fi
     fi
     if [ -z "$setup_image" ]; then setup_image=$(setup_env_get WHATSAPP_MCP_IMAGE); fi
-    if [ -z "$setup_image" ]; then setup_image=datahase/whatsapp-mcp:0.7.0; fi
+    if [ -z "$setup_image" ]; then setup_image=datahase/whatsapp-mcp:0.7.1; fi
     case "$setup_image" in ''|*[!a-zA-Z0-9_./:@-]*|-*) fail 'Invalid image reference.' ;; esac
     setup_old_port=$(setup_env_get HOST_PORT)
     if [ -z "$setup_port" ]; then setup_port=${setup_old_port:-8765}; fi
@@ -196,7 +199,7 @@ setup_deployment() (
     fi
     command -v curl >/dev/null 2>&1 || fail 'curl is required to download deployment files.'
     if [ ! -f "$setup_dir/compose.yaml" ]; then
-        curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location https://raw.githubusercontent.com/datahase/whatsapp-mcp/v0.7.0/compose.yaml --output "$setup_tmp/compose.yaml"
+        curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location https://raw.githubusercontent.com/datahase/whatsapp-mcp/v0.7.1/compose.yaml --output "$setup_tmp/compose.yaml"
         cp "$setup_tmp/compose.yaml" "$setup_dir/compose.yaml"
     fi
     setup_previous_image=
@@ -245,6 +248,10 @@ setup_deployment() (
         tailscale) setup_ts serve --bg "--https=$setup_tls" "$setup_target" ;;
         funnel) setup_ts funnel --bg "--https=$setup_tls" "$setup_target" ;;
     esac
+    if [ "$setup_guard" = true ]; then
+        setup_guard_container=$(setup_compose ps -q whatsapp-mcp)
+        sh "$0" --container "$setup_guard_container" network-guard
+    fi
     setup_network_pending=false
     if [ "$setup_mode" != existing ]; then printf '%s\n' "$setup_mode" > "$setup_dir/.setup-mode"; fi
     setup_url=$(setup_env_get WHATSAPP_MCP_PUBLIC_URL)
@@ -264,7 +271,7 @@ command=${1:-help}
 case "$command" in
     help|-h|--help) usage; exit 0 ;;
     setup) [ -z "$container" ] || fail "Use --project to select a setup deployment; --container selects management commands."; shift; setup_deployment "$@"; exit $? ;;
-    login|login-code|status|start|stop|restart|logs) shift ;;
+    login|login-code|status|start|stop|restart|logs|network-guard) shift ;;
     *) usage >&2; fail "Unknown command: $command" ;;
 esac
 if [ "$command" != logs ] && [ "$#" -ne 0 ]; then
@@ -283,6 +290,23 @@ fi
 case "$container" in -*) fail 'Container name must not start with a dash.' ;; esac
 docker inspect "$container" >/dev/null 2>&1 || fail "Container not found: $container"
 case "$command" in
+    network-guard)
+        [ "$(uname -s)" = Linux ] || fail 'Network guard requires Linux with systemd.'
+        command -v systemctl >/dev/null 2>&1 || fail 'Network guard requires systemd.'
+        command -v python3 >/dev/null 2>&1 || fail 'Python 3 is required on the Docker host.'
+        guard_dir=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$container")
+        guard_tmp=$(mktemp -d)
+        trap 'rm -rf "$guard_tmp"' 0
+        for guard_file in repair-container-network.py install-network-guard.py whatsapp-mcp-network-guard.service; do
+            curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location "https://raw.githubusercontent.com/datahase/whatsapp-mcp/v0.7.1/scripts/$guard_file" --output "$guard_tmp/$guard_file"
+        done
+        printf '%s\n' 'Installing boot-time recovery for this existing deployment. Requires root privileges.'
+        if [ "$(id -u)" -eq 0 ]; then
+            python3 "$guard_tmp/install-network-guard.py" --directory "$guard_dir" --container "$container"
+        else
+            sudo python3 "$guard_tmp/install-network-guard.py" --directory "$guard_dir" --container "$container"
+        fi
+        ;;
     login|login-code) exec docker exec "$container" whatsapp-mcp login-code ;;
     status) exec docker ps -a --filter "id=$(docker inspect --format '{{.Id}}' "$container")" --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' ;;
     logs) exec docker logs --tail 50 "$@" "$container" ;;

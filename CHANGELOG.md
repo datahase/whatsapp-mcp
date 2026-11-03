@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.7.1
+
+- Add boot-time Docker network recovery with a Linux systemd guard. Install for
+  an existing deployment with `whatsapp-mcp network-guard`, or include
+  `--network-guard` during setup. Stopped and healthy containers stay unchanged.
 
 - Include the CPU history runtime in the standard Docker release image. Publish
   only version, minor and latest tags, without separate history variants. History

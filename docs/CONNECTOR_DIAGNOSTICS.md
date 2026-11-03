@@ -114,7 +114,7 @@ been run against the live deployment:
 
 After that recovery, separately build and approve deployment of this patch.
 A local build can use `make build` or `docker build -t whatsapp-mcp:events-local .`.
-For releases after v0.7.0, the standard Dockerfile includes the local history
+Starting with v0.7.1, the standard Dockerfile includes the local history
 runtime. Retain the existing history-enabled environment, resource limits and
 data volume when moving from an older `-history` tag to a newer standard tag.
 Existing v0.7.0 and earlier standard tags do not include that runtime.

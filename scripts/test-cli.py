@@ -50,6 +50,15 @@ out.write_text(pathlib.Path(os.environ['CLI_TEST_SOURCE']).read_text() if mode==
     def cli(self, *args):
         return subprocess.run(['sh', str(SCRIPTS / 'whatsapp-mcp'), *args], cwd='/', env=self.env, capture_output=True, text=True)
 
+    def test_network_guard_rejects_non_linux_without_installing(self):
+        uname = self.bin / 'uname'
+        uname.write_text('#!/bin/sh\necho Darwin\n')
+        uname.chmod(0o755)
+        result = self.cli('network-guard')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('requires Linux', result.stderr)
+        self.assertFalse(any('curl' in call for call in self.recorded()))
+
     def recorded(self):
         return [json.loads(x) for x in self.calls.read_text().splitlines()] if self.calls.exists() else []
 

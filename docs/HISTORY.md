@@ -16,7 +16,7 @@ This selection controls monitoring and vectorization. It does **not** restrict t
 
 ## Enable history in Docker
 
-Starting with the next release after v0.7.0, the standard Docker image includes
+Starting with v0.7.1, the standard Docker image includes
 Python and CPU PyTorch. Use the standard version tag or `latest` from either
 registry. Separate `-history` and `history` release tags will no longer be
 published. Existing v0.7.0 and earlier tags remain unchanged; those versions

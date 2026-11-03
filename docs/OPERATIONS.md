@@ -279,7 +279,20 @@ attachment and published port. The reverse proxy then returns 502. Inspect both
 `NetworkSettings.Networks` and `NetworkSettings.Ports`; a WhatsApp re-pair does
 not repair this deployment failure.
 
-Linux hosts can install `scripts/repair-container-network.py` as
+On Linux with systemd, install the tagged helper for the existing deployment:
+
+```sh
+whatsapp-mcp network-guard
+# Or during deployment:
+whatsapp-mcp setup --network-guard
+```
+
+This explicit option requires root/sudo and validates the selected container.
+The service is host-level and supports one deployment per host. For multiple
+installations, configure distinct units manually. macOS/Windows Docker Desktop
+users do not install this Linux unit.
+
+Linux hosts can also manually install `scripts/repair-container-network.py` as
 `/usr/local/libexec/whatsapp-mcp-network-guard` and the supplied
 `scripts/whatsapp-mcp-network-guard.service` in `/etc/systemd/system/`.
 Create root-owned `/etc/whatsapp-mcp/network-guard.env` with mode 0600:
