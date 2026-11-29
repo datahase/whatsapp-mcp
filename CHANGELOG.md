@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.7.2
+
+- Build with Go 1.26.11 to address the standard-library advisory reported by CI.
 
 - Recover failed `Created` containers after Docker bind-address failures. Wait
   for the configured host/Tailscale address and retry startup through a bounded

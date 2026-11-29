@@ -2,7 +2,7 @@ module github.com/datahase/whatsapp-mcp
 
 go 1.26.0
 
-toolchain go1.26.10
+toolchain go1.26.11
 
 require (
 	github.com/go-oauth2/oauth2/v4 v4.6.0

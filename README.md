@@ -154,24 +154,24 @@ docker pull datahase/whatsapp-mcp:latest
 For a fixed release, or to pull from GHCR instead:
 
 ```sh
-docker pull datahase/whatsapp-mcp:0.7.1
-docker pull ghcr.io/datahase/whatsapp-mcp:0.7.1
+docker pull datahase/whatsapp-mcp:0.7.2
+docker pull ghcr.io/datahase/whatsapp-mcp:0.7.2
 ```
 
-Both registries publish `0.7.1`, `0.7`, and `latest`, with `linux/amd64` and
+Both registries publish `0.7.2`, `0.7`, and `latest`, with `linux/amd64` and
 `linux/arm64` variants. Docker selects the variant for your host. To pin the
 image or use GHCR, set one of these in `.env`:
 
 ```sh
-WHATSAPP_MCP_IMAGE=datahase/whatsapp-mcp:0.7.1
-# Or: WHATSAPP_MCP_IMAGE=ghcr.io/datahase/whatsapp-mcp:0.7.1
+WHATSAPP_MCP_IMAGE=datahase/whatsapp-mcp:0.7.2
+# Or: WHATSAPP_MCP_IMAGE=ghcr.io/datahase/whatsapp-mcp:0.7.2
 ```
 
 Pulling an image downloads it. `whatsapp-mcp setup` provides configuration and persistent storage.
 To deploy a specific image from any folder:
 
 ```sh
-whatsapp-mcp setup --image datahase/whatsapp-mcp:0.7.1 --yes
+whatsapp-mcp setup --image datahase/whatsapp-mcp:0.7.2 --yes
 ```
 
 To build from source instead, clone this repository, run
@@ -267,7 +267,7 @@ Follow the [backup and update guide](docs/OPERATIONS.md) before upgrading.
 From any folder, choose the new release image:
 
 ```sh
-whatsapp-mcp setup --image datahase/whatsapp-mcp:0.7.1 --yes
+whatsapp-mcp setup --image datahase/whatsapp-mcp:0.7.2 --yes
 ```
 
 Setup backs up the existing `.env`, validates configuration, and waits for

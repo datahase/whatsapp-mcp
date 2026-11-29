@@ -3,7 +3,7 @@
 # the build machine and cross-compiles with the target's C toolchain, which
 # the CGO SQLite driver needs; GOARCH alone is not enough.
 
-ARG GO_IMAGE=golang:1.26.10-trixie@sha256:e18951cff6896c16909458a8e0cbd52364a347826ff1f5b86d095fe0670d52e7
+ARG GO_IMAGE=golang:1.26.11-trixie@sha256:f9e99477a80ccd7adfb69780510b22c7249ce9169885f18aa762cd886e75e018
 ARG RUNTIME_IMAGE=debian:trixie-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
 
 # Frontend toolchain exists only in the build stage. Exported assets are
