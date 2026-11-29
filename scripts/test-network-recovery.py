@@ -18,6 +18,42 @@ class Recovery(unittest.TestCase):
                 'HostConfig': {'NetworkMode': 'fixture_default', 'PortBindings': {'8765/tcp': [{'HostPort': '8765'}]}, 'Memory': 4096, 'NanoCpus': 2},
                 'NetworkSettings': {'Networks': {}, 'Ports': {}}, 'Mounts': []}
 
+    def test_failed_created_start_uses_existing_container(self):
+        with tempfile.TemporaryDirectory() as td:
+            before = self.fixture(Path(td))
+            before['State'].update(Running=False, Status='created', Error='failed to set up container networking: cannot assign requested address')
+            before['HostConfig']['RestartPolicy'] = {'Name': 'unless-stopped'}
+            after = copy.deepcopy(before)
+            after['State'].update(Running=True, Status='running', Error='')
+            after['NetworkSettings'] = {'Networks': {'fixture': {'EndpointID': 'id', 'IPAddress': '172.20.0.2'}}, 'Ports': {'8765/tcp': [{}]}}
+            with patch.object(guard, 'inspect', side_effect=[before, after]), patch.object(guard, 'wait_for_addresses') as wait, patch.object(guard.subprocess, 'run') as run:
+                guard.repair(Path(td), 'fixture', 'whatsapp-mcp')
+                wait.assert_called_once_with(before)
+                self.assertEqual(run.call_args.args[0], ['docker', 'start', 'fixture'])
+
+    def test_waits_for_address_then_continues(self):
+        info = self.fixture(Path('/synthetic'))
+        info['HostConfig']['PortBindings']['8765/tcp'][0]['HostIp'] = '192.0.2.10'
+        with patch.object(guard, 'address_ready', side_effect=[False, True]), patch.object(guard.time, 'sleep') as sleep:
+            guard.wait_for_addresses(info)
+            sleep.assert_called_once_with(2)
+
+    def test_address_wait_is_bounded(self):
+        info = self.fixture(Path('/synthetic'))
+        info['HostConfig']['PortBindings']['8765/tcp'][0]['HostIp'] = '192.0.2.10'
+        with patch.object(guard, 'address_ready', return_value=False), patch.object(guard.time, 'sleep') as sleep:
+            with self.assertRaises(RuntimeError):
+                guard.wait_for_addresses(info, timeout=0)
+            sleep.assert_not_called()
+
+    def test_exited_container_is_not_restarted_even_with_old_error(self):
+        info = self.fixture(Path('/synthetic'))
+        info['State'].update(Running=False, Status='exited', Error='network error')
+        info['HostConfig']['RestartPolicy'] = {'Name': 'unless-stopped'}
+        with patch.object(guard, 'inspect', return_value=info), patch.object(guard.subprocess, 'run') as run:
+            guard.repair(Path('/synthetic'), 'fixture', 'whatsapp-mcp')
+            run.assert_not_called()
+
     def test_targeted_recovery_and_private_snapshot(self):
         with tempfile.TemporaryDirectory() as td:
             directory = Path(td)

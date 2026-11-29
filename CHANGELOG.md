@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Recover failed `Created` containers after Docker bind-address failures. Wait
+  for the configured host/Tailscale address and retry startup through a bounded
+  systemd policy, while preserving intentionally stopped containers.
+
 ## 0.7.1
 
 - Add boot-time Docker network recovery with a Linux systemd guard. Install for

@@ -310,7 +310,12 @@ Disable it with `systemctl disable whatsapp-mcp-network-guard.service`.
 
 The oneshot runs after Docker/network startup, including when Docker starts
 again. It installs no polling timer. Healthy and intentionally stopped containers
-are unchanged. For a running container missing networking, it validates the
+are unchanged. A never-started `Created` container with a Docker networking error
+and an automatic restart policy is recovered by starting that same container.
+The guard waits up to two minutes for the configured host bind address (including
+a Tailscale address), then waits for container health. The systemd unit retries
+failures with a 15-second delay, capped at four starts within 30 minutes.
+Ordering after `tailscaled.service` alone does not establish that its IP is ready. For a running container missing networking, it validates the
 Compose service/directory, refuses unapplied environment or mount changes, saves
 a private inspection snapshot, and recreates only that service using its current
 image, without pulls, builds, volume deletion or changes to other services.
